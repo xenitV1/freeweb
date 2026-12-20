@@ -213,7 +213,7 @@ class BrowserManager {
     }
     instance.unavailableReason = null;
 
-    instance.launchPromise = (async () => {
+    const launchPromise = (async () => {
       const launcher = LAUNCHERS[type];
       const profile = PROFILES[type];
       let launched: Browser;
@@ -228,9 +228,6 @@ class BrowserManager {
           args: profile.launchArgs,
         });
       } catch (e) {
-        // Clear the rejected promise so later calls retry after the cooldown
-        // instead of reusing the rejection forever.
-        instance.launchPromise = null;
         instance.unavailableUntil =
           Date.now() + this.UNAVAILABLE_COOLDOWN_MS;
         instance.unavailableReason = friendlyLaunchError(type, e);
@@ -254,7 +251,13 @@ class BrowserManager {
       return launched;
     })();
 
-    return instance.launchPromise;
+    instance.launchPromise = launchPromise;
+    launchPromise.catch(() => {
+      if (instance.launchPromise === launchPromise) {
+        instance.launchPromise = null;
+      }
+    });
+    return launchPromise;
   }
 
   selectEngine(preferred?: EngineType): EngineType {
