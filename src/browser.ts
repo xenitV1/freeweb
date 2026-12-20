@@ -152,6 +152,7 @@ const LAUNCHERS: Record<EngineType, PwBrowserType> = {
 class BrowserManager {
   private engines: Map<EngineType, EngineInstance> = new Map();
   private contexts: Map<string, BrowserContext> = new Map();
+  private pendingContexts: Map<string, Promise<BrowserContext>> = new Map();
   private contextEngineMap: Map<string, EngineType> = new Map();
   private browser: Browser | null = null;
   private launchPromise: Promise<Browser> | null = null;
@@ -364,6 +365,27 @@ class BrowserManager {
   }
 
   async createContext(
+    id: string,
+    engineType?: EngineType,
+  ): Promise<BrowserContext> {
+    const existing = this.contexts.get(id);
+    if (existing) return existing;
+
+    const pending = this.pendingContexts.get(id);
+    if (pending) return pending;
+
+    const creation = this.buildContext(id, engineType);
+    this.pendingContexts.set(id, creation);
+    try {
+      return await creation;
+    } finally {
+      if (this.pendingContexts.get(id) === creation) {
+        this.pendingContexts.delete(id);
+      }
+    }
+  }
+
+  private async buildContext(
     id: string,
     engineType?: EngineType,
   ): Promise<BrowserContext> {
